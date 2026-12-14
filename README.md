@@ -160,7 +160,7 @@ The final line of output is `📂 <result dir>` — the worktree path when `--wo
 ### `git edit` — clone/update, then open in your editor
 
 ```sh
-git edit [--no-update|-n] [--fetch-only|-F] [--worktree|-w <name>] [<repo>]
+git edit [--editor|-e <command>] [--no-update|-n] [--fetch-only|-F] [--worktree|-w <name>] [<repo>]
 ```
 
 A thin sister to `git get`: it forwards every argument to `git get`, then opens the resulting directory (or worktree) in your editor.
@@ -170,9 +170,10 @@ A thin sister to `git get`: it forwards every argument to `git get`, then opens 
 | `git edit <url>` | `git get <url>`, then open the clone/checkout |
 | `git edit -w <name> <url>` | Open the worktree that `git get` reports |
 | `git edit` (no argument) | Refresh the current repo in place, then open it |
+| `git edit --editor "kiro-cli --v3"` / `-e` | Open with that command for this invocation, overriding `$VISUAL` / `get.visual` / `$EDITOR` / `core.editor` (combines with any other option) |
 | `git edit --no-update` / `-n` | Open the current repo **without** refreshing (no fetch/stash/pull/rebase) |
 
-`--no-update` is git-edit's own flag (not a `git get` flag) and may only be used on its own — not with a repo URL or any `git get` option. The editor is resolved before any clone/update work, so a missing editor fails fast. See [Configuration](#configuration) for the editor resolution order.
+`--editor` and `--no-update` are git-edit's own flags (not `git get` flags). `--no-update` may only be used on its own (`--editor` may accompany it) — not with a repo URL or any `git get` option. The editor is resolved before any clone/update work, so a missing editor fails fast. See [Configuration](#configuration) for the editor resolution order.
 
 ### `git work` — drive a unit of work (start / commit / end)
 
@@ -197,7 +198,7 @@ Each subcommand has its own `--help`. The `commit` and `end` subcommands delegat
 git work start [-a|--max-age <duration>] [-F|--fetch-only] [-d|--dir <projects-dir>]
 ```
 
-The daily-driver entry point (also runnable as `git work-start`). It answers "what am I working on?" with an fzf menu and lands you in your editor on the right working tree, creating a worktree for the chosen branch when one doesn't already exist.
+The daily-driver entry point (also runnable as `git work-start`). It answers "what am I working on?" with an fzf menu and lands you in your editor on the right working tree, creating a worktree for the chosen branch when one doesn't already exist. Pass `--editor "kiro-cli --v3"` to pick the editor for this run; it is handed to `git edit` and overrides the configured chain.
 
 Inside a repository the menu combines:
 
@@ -300,7 +301,7 @@ Looks up the URL of `remote` (default `origin`), normalizes it into an `https://
 ### `git find` — pick a repository and print its path
 
 ```sh
-git find [-d|--dir <projects-dir>] [--help|-h]
+git find [-d|--dir <projects-dir>] [--help|-h] [<query>...]
 ```
 
 Browses the git repositories under the projects directory (same resolution as `git get`) with an fzf menu and prints the chosen repository's top-level path on the final line, so you can jump there:

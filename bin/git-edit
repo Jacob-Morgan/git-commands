@@ -23,13 +23,22 @@
 ## valid with no other arguments; it cannot combine with a repo URL or any
 ## `git get` option. Not in a repo (with no repo argument) -> fail.
 ##
-## Usage: git edit [--no-update|-n] [--fetch-only|-F] [--worktree|-w <name>]
-##                 [<repo>]
+## Usage: git edit [--editor|-e <command>] [--no-update|-n] [--fetch-only|-F]
+##                 [--worktree|-w <name>] [<repo>]
 ##
-##   Apart from --no-update (git-edit's own), arguments are identical to
-##   `git get`; see `git get --help`.
+##   Apart from --no-update and --editor (git-edit's own), arguments are
+##   identical to `git get`; see `git get --help`.
+##
+##   -e, --editor <command>   Open with <command> for this invocation, e.g.
+##                            --editor "kiro-cli --v3". Overrides everything
+##                            below. May be combined with any other option.
+##                            "." is appended as the directory argument,
+##                            except for kiro-cli (which uses the current
+##                            directory). Use "{}" to place the directory
+##                            yourself, e.g. --editor "myeditor --open {}".
 ##
 ## Editor resolution (highest precedence first):
+##     --editor / -e <command>   (this invocation)
 ##     $VISUAL                   (GUI/full-screen editor, per invocation)
 ##     `git `   (persistent project opener, e.g. "code")
 ##     $EDITOR                   (terminal editor, per invocation)
@@ -88,11 +97,31 @@ esac
 # to `git get` verbatim.
 _NO_UPDATE=0
 _ARGS_WITHOUT_NO_UPDATE=0
-for _arg in "$@"
+_EDITOR_OPT=""
+# Rebuild "$@" without git-edit's own options (--editor takes a value).
+_N="$#"
+while [ "${_N}" -gt 0 ]
 do
+	_arg="$1"
+	shift
+	_N=$((_N - 1))
 	case "${_arg}" in
 		-n|--no-update) _NO_UPDATE=1 ;;
-		*) _ARGS_WITHOUT_NO_UPDATE=$((_ARGS_WITHOUT_NO_UPDATE + 1)) ;;
+		-e|--editor)
+			if [ "${_N}" -lt 1 ] || [ -z "$1" ]
+			then
+				echo "❌ Option '${_arg}' requires a value." >&2
+				exit 2
+			fi
+			_EDITOR_OPT="$1"
+			shift
+			_N=$((_N - 1))
+			;;
+		--editor=*) _EDITOR_OPT="${_arg#--editor=}" ;;
+		*)
+			_ARGS_WITHOUT_NO_UPDATE=$((_ARGS_WITHOUT_NO_UPDATE + 1))
+			set -- "$@" "${_arg}"
+			;;
 	esac
 done
 
@@ -113,7 +142,10 @@ fi
 #   4. git config core.editor   (git's commit-message editor)
 # ---------------------------------------------------------------------------
 _EDITOR=""
-if [ -n "${VISUAL}" ]
+if [ -n "${_EDITOR_OPT}" ]
+then
+	_EDITOR="${_EDITOR_OPT}"
+elif [ -n "${VISUAL}" ]
 then
 	_EDITOR="${VISUAL}"
 elif _EDITOR="$(git config get.visual 2>/dev/null)" && [ -n "${_EDITOR}" ]
@@ -129,10 +161,46 @@ fi
 if [ -z "${_EDITOR}" ]
 then
 	echo "❌ No editor configured." >&2
-	echo "   Set \$VISUAL, 'git config get.visual', \$EDITOR, or 'git config core.editor'." >&2
+	echo "   Use --editor, or set \$VISUAL, 'git config get.visual', \$EDITOR, or 'git config core.editor'." >&2
 	exit 1
 fi
 
+# ---------------------------------------------------------------------------
+# Launch the editor on the current directory (callers have already cd'd
+# into the project). The editor string may carry arguments ("code --wait"),
+# so it is word-split like git does for core.editor.
+#   * If a word is "{}", it is replaced by the directory and nothing is
+#     appended (e.g. --editor "myeditor --open {}").
+#   * kiro-cli runs in the current directory and rejects a path argument,
+#     so no "." is appended for it.
+#   * Otherwise "." is appended.
+# ---------------------------------------------------------------------------
+run_editor() {
+	_dir="$(pwd)"
+	set -f
+	# shellcheck disable=SC2086
+	set -- ${_EDITOR}
+	set +f
+	_has_placeholder=0
+	_n="$#"
+	_first="$1"
+	while [ "${_n}" -gt 0 ]
+	do
+		_w="$1"
+		shift
+		_n=$((_n - 1))
+		[ "${_w}" = "{}" ] && { _has_placeholder=1; _w="${_dir}"; }
+		set -- "$@" "${_w}"
+	done
+	if [ "${_has_placeholder}" -eq 0 ]
+	then
+		case "$(basename -- "${_first}")" in
+			kiro-cli) ;;
+			*) set -- "$@" . ;;
+		esac
+	fi
+	exec "$@"
+}
 # ---------------------------------------------------------------------------
 # --no-update: open the repository the current directory lives in, in place,
 # WITHOUT refreshing it (no `git get`, so no fetch / stash / pull / rebase).
@@ -149,8 +217,7 @@ then
 	fi
 	echo "✏️  Opening '${_DIR}' with: ${_EDITOR} (no refresh)"
 	cd "${_DIR}"
-	# shellcheck disable=SC2086
-	exec ${_EDITOR} .
+	run_editor
 fi
 
 # ---------------------------------------------------------------------------
@@ -208,9 +275,6 @@ fi
 
 echo "✏️  Opening '${_DIR}' with: ${_EDITOR}"
 
-# Launch the editor in the project directory. The editor command may itself
-# contain arguments (e.g. "code --wait"), so it is intentionally left
-# unquoted for word-splitting, matching how git itself invokes core.editor.
+# Launch the editor in the project directory (see run_editor).
 cd "${_DIR}"
-# shellcheck disable=SC2086
-exec ${_EDITOR} .
+run_editor

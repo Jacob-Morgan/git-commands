@@ -3,7 +3,7 @@
 ## Browse the repositories under the projects directory and print the one
 ## you pick.
 ##
-## Usage: git find [-d|--dir <projects-dir>] [--help|-h]
+## Usage: git find [-d|--dir <projects-dir>] [--help|-h] [<query>...]
 ##
 ## Reached as `git find`, or directly as `git-find`.
 ##
@@ -26,6 +26,11 @@
 ##   cache, a vendored tree, …) is skipped, so worktrees and submodules
 ##   don't clutter the list. It stops descending at each repo root, so it
 ##   never walks a repo's working tree (node_modules, build output, …).
+##
+## Arguments:
+##   <query>                   Optional initial search, pre-filled in the fzf
+##                             prompt (e.g. `git find design`). Multiple words
+##                             are joined with spaces. You can keep editing it.
 ##
 ## Options:
 ##   -d, --dir <projects-dir>  Root to browse. Defaults to the same source
@@ -50,6 +55,7 @@ set -e
 # ---------------------------------------------------------------------------
 _PROJECTS_DIR_OVERRIDE=""
 _PROJECTS_DIR_SET=0
+_QUERY=""
 
 while [ "$#" -gt 0 ]
 do
@@ -81,18 +87,17 @@ do
 			exit 2
 			;;
 		*)
-			echo "❌ Unexpected argument: '$1'." >&2
-			exit 2
+			_QUERY="${_QUERY:+${_QUERY} }$1"
 			;;
 	esac
 	shift
 done
-
-if [ "$#" -gt 0 ]
-then
-	echo "❌ Unexpected argument: '$1'." >&2
-	exit 2
-fi
+# Anything after "--" is also part of the query.
+while [ "$#" -gt 0 ]
+do
+	_QUERY="${_QUERY:+${_QUERY} }$1"
+	shift
+done
 
 # ---------------------------------------------------------------------------
 # fzf is required for the interactive menu.
@@ -252,7 +257,7 @@ select_repo_from_projects() {
 
 	_choice="$(
 		list_repos_under "${_root}" \
-			| fzf --prompt="repo> " \
+			| fzf --prompt="repo> " --query="${_QUERY}" \
 				--height=80% --reverse --scheme=path \
 				--header="Select a repository (ESC to cancel)"
 	)" || return 1

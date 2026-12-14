@@ -35,14 +35,16 @@ _git_browse() {
   fi
 }
 
-# git edit [--no-update|-n] [--fetch-only|-F] [--worktree|-w <branch>] [<repo>]
+# git edit [--editor|-e <cmd>] [--no-update|-n] [--fetch-only|-F] [--worktree|-w <branch>] [<repo>]
 _git_edit() {
   local cur="${COMP_WORDS[COMP_CWORD]}"
   local prev="${COMP_WORDS[COMP_CWORD-1]}"
-  if [[ "$prev" == "-w" || "$prev" == "--worktree" ]]; then
+  if [[ "$prev" == "-e" || "$prev" == "--editor" ]]; then
+    COMPREPLY=() # free-text editor command
+  elif [[ "$prev" == "-w" || "$prev" == "--worktree" ]]; then
     COMPREPLY=($(compgen -W "$(__git_commands_branch_names)" -- "$cur"))
   elif [[ "$cur" == -* ]]; then
-    __git_commands_complete_words "-n --no-update -F --fetch-only -w --worktree"
+    __git_commands_complete_words "-e --editor -n --no-update -F --fetch-only -w --worktree"
   else
     COMPREPLY=() # repo URL is free text
   fi
@@ -145,16 +147,18 @@ _git_work() {
 }
 
 # git work start / git-work-start
-# [-a|--max-age <duration>] [-F|--fetch-only] [-d|--dir <dir>]
+# [-a|--max-age <duration>] [-F|--fetch-only] [-d|--dir <dir>] [-e|--editor <cmd>]
 _git_work_start_body() {
   local cur="${COMP_WORDS[COMP_CWORD]}"
   local prev="${COMP_WORDS[COMP_CWORD-1]}"
   if [[ "$prev" == "-a" || "$prev" == "--max-age" ]]; then
     COMPREPLY=() # free-text duration, e.g. "1 week"
+  elif [[ "$prev" == "-e" || "$prev" == "--editor" ]]; then
+    COMPREPLY=() # free-text editor command
   elif [[ "$prev" == "-d" || "$prev" == "--dir" ]]; then
     COMPREPLY=($(compgen -d -- "$cur")) # a directory path
   elif [[ "$cur" == -* ]]; then
-    __git_commands_complete_words "-a --max-age -F --fetch-only -d --dir -h --help"
+    __git_commands_complete_words "-a --max-age -F --fetch-only -d --dir -e --editor -h --help"
   else
     COMPREPLY=() # no positional arguments
   fi

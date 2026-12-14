@@ -7,7 +7,7 @@
 ## worktree for the chosen branch when one does not already exist.
 ##
 ## Usage: git work start [-a|--max-age <duration>] [-F|--fetch-only]
-##                       [-d|--dir <projects-dir>]
+##                       [-d|--dir <projects-dir>] [-e|--editor <command>]
 ##
 ## Reached as `git work start` (the default subcommand of `git work`), or
 ## directly as `git work-start`.
@@ -33,8 +33,8 @@
 ##   (3) new branch        -> prompt for a name and create a worktree for a
 ##       fresh branch off the default branch, then open it.
 ##
-## In every case the worktree is opened with `git edit` (honoring your
-## $VISUAL / get.visual / $EDITOR / core.editor chain; see `git edit`).
+## In every case the worktree is opened with `git edit` (honoring --editor,
+## else your $VISUAL / get.visual / $EDITOR / core.editor chain; see `git edit`).
 ##
 ## Options:
 ##   -a, --max-age <duration>  Window for "recently changed" branches in
@@ -42,6 +42,9 @@
 ##                             lists every branch). Also $GIT_WORK_MAX_AGE.
 ##   -F, --fetch-only          When updating an existing worktree, fetch
 ##                             only; leave the working tree untouched.
+##   -e, --editor <command>    Open with <command> (may include arguments,
+##                             e.g. --editor "kiro-cli --v3"), overriding
+##                             the editor chain used by `git edit`.
 ##   -d, --dir <projects-dir>  Root to browse when not in a repo. Defaults
 ##                             to the same source as `git get` (see below).
 ##
@@ -104,6 +107,18 @@ do
 		--dir=*)
 			_PROJECTS_DIR_OVERRIDE="${1#--dir=}"
 			_PROJECTS_DIR_SET=1
+			;;
+		-e|--editor)
+			if [ "$#" -lt 2 ] || [ -z "$2" ]
+			then
+				echo "❌ Option '$1' requires a value." >&2
+				exit 2
+			fi
+			_EDITOR_OPT="$2"
+			shift
+			;;
+		--editor=*)
+			_EDITOR_OPT="${1#--editor=}"
 			;;
 		-h|--help)
 			sed -n 's/^## \{0,1\}//p' "$0"
@@ -648,7 +663,12 @@ open_worktree() {
 		echo "❌ Worktree '${_wt}' does not exist." >&2
 		exit 1
 	fi
-	( cd "${_wt}" && exec "${_GIT_EDIT}" --no-update )
+	if [ -n "${_EDITOR_OPT}" ]
+	then
+		( cd "${_wt}" && exec "${_GIT_EDIT}" --editor "${_EDITOR_OPT}" --no-update )
+	else
+		( cd "${_wt}" && exec "${_GIT_EDIT}" --no-update )
+	fi
 }
 
 # ---------------------------------------------------------------------------
